@@ -281,6 +281,8 @@ func NovoRepositorio(pool *pgxpool.Pool) *Repositorio {
 
 ## 8. HTTP e JSON
 
+Nomes de rotas, métodos e paginação estão no [guias/rotas.md](guias/rotas.md); a escolha do status, no [guias/httpcodes.md](guias/httpcodes.md).
+
 **Dê nome aos campos do JSON com tags**, em minúsculas. Sem elas, `Nome` sai como `"Nome"`. O tipo recebido é separado do tipo salvo, para o cliente não escolher o `ID` nem o `Status`:
 
 ```go
@@ -315,6 +317,7 @@ func (h *Handler) criar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	w.Header().Set("Location", "/v1/produtos/"+p.ID)
 	responder(w, http.StatusCreated, p)
 }
 ```

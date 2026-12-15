@@ -24,16 +24,19 @@ Diga ao usuário qual biblioteca escolheu e por quê **antes** de instalar com `
 
 | Preciso de | Use |
 |---|---|
-| Rotas HTTP | `net/http`: `mux.HandleFunc("GET /produtos/{id}", ...)` |
+| Rotas HTTP | `net/http`: `mux.HandleFunc("GET /v1/produtos/{id}", ...)` |
 | JSON | `encoding/json` |
 | Logs | `log/slog` |
 | Listas e mapas | `slices`, `maps` |
 | Menor, maior, limpar | `min`, `max`, `clear` (nativos da linguagem) |
 | UUID | `uuid` |
+| Criptografar um valor | `crypto/aes` e `crypto/cipher` |
 | Configuração | `os.Getenv` |
 | Testes | `testing`, `net/http/httptest` |
 
 Para o banco de dados, o padrão é PostgreSQL com `pgx`, sem ORM, com a connection string em `DATABASE_URL`. Antes de mexer com banco, leia [databasepatterns.md](databasepatterns.md).
+
+Para senhas, o padrão é o hash com `github.com/alexedwards/argon2id`. Antes de guardar senha ou dado sensível, leia [guias/criptografias.md](guias/criptografias.md).
 
 Não adicione framework web, ORM, injeção de dependência ou biblioteca de asserts sem o usuário pedir.
 
@@ -110,6 +113,8 @@ func (h *Handler) buscar(w http.ResponseWriter, r *http.Request) {
 	responder(w, http.StatusOK, p)
 }
 ```
+
+Antes de criar ou mudar uma rota, leia [guias/rotas.md](guias/rotas.md). Para escolher o status da resposta, [guias/httpcodes.md](guias/httpcodes.md).
 
 Toda resposta é JSON, inclusive a de erro: `{"erro": "produto não encontrado"}`. As funções `responder` e `responderErro` e o exemplo de `POST` estão em [codepatterns.md](codepatterns.md#8-http-e-json).
 

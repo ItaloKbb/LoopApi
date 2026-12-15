@@ -101,3 +101,6 @@ Leia antes de escrever código:
 - [CLAUDE.md](CLAUDE.md): estrutura do projeto, comandos e regras gerais.
 - [codepatterns.md](codepatterns.md): como escrever o código Go.
 - [databasepatterns.md](databasepatterns.md): como usar o banco e criar tabelas.
+- [guias/rotas.md](guias/rotas.md): como nomear e organizar as rotas da API.
+- [guias/httpcodes.md](guias/httpcodes.md): qual status responder em cada caso.
+- [guias/criptografias.md](guias/criptografias.md): como guardar senhas e dados sensíveis.
