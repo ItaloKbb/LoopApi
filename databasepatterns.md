@@ -33,7 +33,7 @@ postgres://usuario:senha@servidor:5432/banco?sslmode=require
 - Caracteres especiais na senha precisam ser codificados: `@` vira `%40`.
 - **Nunca** escreva a connection string no código nem no log: ela contém a senha.
 
-Na sua máquina, guarde as variáveis em um arquivo `.env`, que **não vai para o Git** (coloque-o no `.gitignore`):
+Na sua máquina, guarde as variáveis em um arquivo `.env`, que **não vai para o Git** (já está no `.gitignore`). Comece com `cp .env.example .env` e ajuste os valores:
 
 ```bash
 DATABASE_URL='postgres://loopapi:loopapi@localhost:5432/loopapi?sslmode=disable'

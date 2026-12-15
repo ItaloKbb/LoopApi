@@ -1,0 +1,5 @@
+# Contém a senha do banco.
+.env
+
+# Executável criado por "go build".
+/loopapi
