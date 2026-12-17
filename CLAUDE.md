@@ -50,6 +50,9 @@ LoopApi/
 ├── go.mod
 ├── migracoes/               mudanças nas tabelas, em .sql
 └── internal/
+    ├── banco/               o que todo repositório faz igual no Postgres
+    ├── cifra/               criptografia e HMAC de valores sensíveis
+    ├── documento/           dados pessoais: CPF/CNPJ, e-mail e datas
     └── produto/             um assunto = um pacote
         ├── produto.go       tipos, regras e erros do assunto
         ├── repositorio.go   leitura e gravação dos dados
@@ -57,12 +60,17 @@ LoopApi/
         └── http_test.go     testes ao lado do código
 ```
 
-(`produto` é um exemplo; use os assuntos reais da API.)
+(`produto` é um exemplo; use os assuntos reais da API, como `usuario`.)
 
 - **Comece pequeno.** Um assunto novo pode ser um arquivo só. Divida quando ficar difícil de ler.
 - **Crie a pasta só quando houver código para ela.** Sem pastas vazias "para o futuro".
 - `main.go` só monta e inicia; regra de negócio fica nos pacotes.
 - Sem `utils`, `helpers`, `common`, `models`, `controllers` ou `services`: esses nomes não dizem o que há dentro.
+- **O que não é de um assunto só vai para um pacote com nome do que ele faz**, não para o repositório do assunto:
+  - acesso genérico ao banco (ler uma linha, reconhecer valor repetido) fica em `internal/banco`. O SQL, as colunas e a tradução para os erros do assunto continuam no `repositorio.go` de cada assunto;
+  - regras de dados pessoais usados por vários assuntos, como CPF/CNPJ, e-mail e datas, ficam em `internal/documento`. Regras que dependem de uma lista do assunto, como os papéis do usuário, ficam no assunto.
+
+  Antes de escrever uma função no repositório, veja se `banco` já resolve. Esta regra vale mesmo antes da terceira repetição: o próximo assunto já nasce usando esses pacotes.
 - Sem `pkg/`. `cmd/` só se surgir um segundo executável.
 - O caminho de uma requisição deve ser curto: `main.go` → `http.go` → `repositorio.go`.
 

@@ -1,4 +1,3 @@
-// LoopApi é uma API HTTP que guarda seus dados no PostgreSQL.
 package main
 
 import (
@@ -10,6 +9,9 @@ import (
 	"os"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"loopapi/internal/cifra"
+	"loopapi/internal/usuario"
 )
 
 const endereco = ":8080"
@@ -21,27 +23,39 @@ func main() {
 	}
 }
 
-// executar fica fora do main porque os.Exit não roda os defer.
 func executar(ctx context.Context) error {
+	pool, err := conectarBanco(ctx)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	c, err := cifra.Nova()
+	if err != nil {
+		return fmt.Errorf("preparar cifra: %w", err)
+	}
+
+	mux := http.NewServeMux()
+	usuario.Registrar(mux, usuario.NovoRepositorio(pool, c))
+
+	slog.Info("iniciar servidor", "endereco", endereco)
+	return http.ListenAndServe(endereco, mux)
+}
+
+func conectarBanco(ctx context.Context) (*pgxpool.Pool, error) {
 	url := os.Getenv("DATABASE_URL")
 	if url == "" {
-		return errors.New("variável DATABASE_URL não definida")
+		return nil, errors.New("variável DATABASE_URL não definida")
 	}
 
 	pool, err := pgxpool.New(ctx, url)
 	if err != nil {
-		return fmt.Errorf("configurar banco: %w", err)
+		return nil, fmt.Errorf("configurar banco: %w", err)
 	}
-	defer pool.Close()
 
-	// New não espera a conexão; o Ping revela o problema já na partida.
 	if err := pool.Ping(ctx); err != nil {
-		return fmt.Errorf("conectar ao banco: %w", err)
+		pool.Close()
+		return nil, fmt.Errorf("conectar ao banco: %w", err)
 	}
-
-	// As rotas de cada assunto serão registradas aqui.
-	mux := http.NewServeMux()
-
-	slog.Info("iniciar servidor", "endereco", endereco)
-	return http.ListenAndServe(endereco, mux)
+	return pool, nil
 }

@@ -155,6 +155,24 @@ sql := "SELECT id FROM produtos WHERE nome = '" + nome + "'"
 sql := "SELECT id FROM produtos WHERE nome = $1"
 ```
 
+**Com muitos valores, use nomes em vez de números.** Com um ou dois, `$1` e `$2` bastam. A partir de uns cinco, contar até o `$10` para achar o valor certo é fácil de errar, e trocar dois argumentos de lugar grava o dado na coluna errada sem erro nenhum. O `pgx.NamedArgs` troca a posição pelo nome (`@nome`), e o valor fica ao lado da coluna:
+
+```go
+p, err := banco.UmaLinha[Produto](ctx, r.pool, ErrNaoEncontrado, `
+	INSERT INTO produtos (id, nome, preco, estoque, status)
+	VALUES (@id, @nome, @preco, @estoque, @status)
+	RETURNING id, nome, preco, estoque, status`,
+	pgx.NamedArgs{
+		"id":      uuid.New().String(),
+		"nome":    d.Nome,
+		"preco":   d.Preco,
+		"estoque": d.Estoque,
+		"status":  d.Status,
+	})
+```
+
+O valor continua viajando separado do comando: `NamedArgs` só traduz `@nome` para `$1` antes de enviar.
+
 ### Gravar: `Exec`
 
 ```go
@@ -171,21 +189,15 @@ func (r *Repositorio) Salvar(ctx context.Context, p Produto) error {
 }
 ```
 
-### Ler um: `CollectExactlyOneRow`
+### Ler um: `banco.UmaLinha`
 
 ```go
 // BuscarPorID devolve ErrNaoEncontrado se o produto não existir.
 func (r *Repositorio) BuscarPorID(ctx context.Context, id string) (Produto, error) {
-	// O erro do Query também aparece no Collect, então basta tratá-lo lá.
-	linhas, _ := r.pool.Query(ctx, `
+	p, err := banco.UmaLinha[Produto](ctx, r.pool, ErrNaoEncontrado, `
 		SELECT id, nome, preco, estoque, status
 		FROM produtos
 		WHERE id = $1`, id)
-
-	p, err := pgx.CollectExactlyOneRow(linhas, pgx.RowToStructByName[Produto])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Produto{}, ErrNaoEncontrado
-	}
 	if err != nil {
 		return Produto{}, fmt.Errorf("buscar produto %s: %w", id, err)
 	}
@@ -193,7 +205,7 @@ func (r *Repositorio) BuscarPorID(ctx context.Context, id string) (Produto, erro
 }
 ```
 
-Este é o único caso em que ignoramos um erro com `_`, e é o uso indicado pela documentação do pgx.
+`banco.UmaLinha`, em [internal/banco](internal/banco/banco.go), executa o SQL, chama o `pgx.CollectExactlyOneRow` e troca o `pgx.ErrNoRows` pelo erro do assunto que você passar. O `[Produto]` diz em que tipo a linha deve ser colocada; ele é necessário porque cada assunto lê um tipo diferente.
 
 `RowToStructByName` liga cada coluna ao campo de mesmo nome. Para nomes diferentes, use a tag `db:"nome_da_coluna"`. **Liste as colunas em vez de usar `SELECT *`**: com `*`, uma coluna nova no banco quebra a leitura.
 
@@ -207,18 +219,16 @@ if _, err := uuid.Parse(id); err != nil {
 }
 ```
 
-### Ler vários: `CollectRows`
+### Ler vários: `banco.VariasLinhas`
 
 ```go
 // Listar devolve até limite produtos, em ordem de nome.
 func (r *Repositorio) Listar(ctx context.Context, limite int) ([]Produto, error) {
-	linhas, _ := r.pool.Query(ctx, `
+	produtos, err := banco.VariasLinhas[Produto](ctx, r.pool, `
 		SELECT id, nome, preco, estoque, status
 		FROM produtos
 		ORDER BY nome, id
 		LIMIT $1`, limite)
-
-	produtos, err := pgx.CollectRows(linhas, pgx.RowToStructByName[Produto])
 	if err != nil {
 		return nil, fmt.Errorf("listar produtos: %w", err)
 	}
@@ -226,10 +236,36 @@ func (r *Repositorio) Listar(ctx context.Context, limite int) ([]Produto, error)
 }
 ```
 
-As funções `Collect...` percorrem as linhas, conferem os erros e fecham a consulta. Sem resultados, `CollectRows` devolve uma lista vazia, que vira `[]` no JSON.
+`banco.UmaLinha` e `banco.VariasLinhas` executam o SQL e usam as funções `Collect...` do pgx, que percorrem as linhas, conferem os erros e fecham a consulta. Sem resultados, `VariasLinhas` devolve uma lista vazia, que vira `[]` no JSON.
 
 - Toda listagem tem `LIMIT` e `ORDER BY`. Sem `ORDER BY`, o Postgres não garante a ordem.
 - **Não consulte dentro de um `for`.** Cem produtos seriam cem viagens ao banco; use `JOIN` ou `WHERE id = ANY($1)`, que aceita uma lista.
+
+### Ler uma página: `banco.VariasLinhasPaginada`
+
+Quando o cliente navega por páginas, ele precisa dos itens da página e do total, para saber quantas páginas existem:
+
+```go
+// Listar devolve uma página de produtos e o total cadastrado.
+func (r *Repositorio) Listar(ctx context.Context, pagina, limite int) ([]Produto, int, error) {
+	produtos, total, err := banco.VariasLinhasPaginada[Produto](ctx, r.pool, pagina, limite, `
+		SELECT id, nome, preco, estoque, status
+		FROM produtos
+		WHERE status = $1
+		ORDER BY nome, id`, "ativo")
+	if err != nil {
+		return nil, 0, fmt.Errorf("listar produtos: %w", err)
+	}
+	return produtos, total, nil
+}
+```
+
+Escreva o SQL **sem** `LIMIT` e `OFFSET`: a função acrescenta os dois. Ela faz duas consultas com o mesmo SQL:
+
+1. `banco.Contar` conta as linhas com `SELECT count(*) FROM (<seu sql>)`. Por usar o mesmo SQL, o total respeita o `WHERE`;
+2. `banco.VariasLinhas` lê só a página pedida.
+
+`banco.Contar` também serve sozinho, quando você só precisa do número.
 
 ### Alterar: decida e grave no mesmo comando
 
@@ -292,14 +328,21 @@ func (r *Repositorio) Transferir(ctx context.Context, origem, destino string, qu
 
 ## 6. Erros do banco
 
-Transforme em erro do domínio só o que o cliente pode resolver. Para um valor repetido em coluna `UNIQUE`:
+Transforme em erro do domínio só o que o cliente pode resolver. Para um valor repetido em coluna `UNIQUE`, o assunto liga cada coluna ao seu erro, e `banco.TraduzirErro` faz a troca. Qualquer outro erro volta sem mudança:
 
 ```go
-var pgErr *pgconn.PgError
-if errors.As(err, &pgErr) && pgErr.Code == "23505" { // valor repetido
-	return ErrNomeRepetido
+// errosPorColuna liga cada coluna UNIQUE de produtos ao erro que o cliente deve ver.
+var errosPorColuna = map[string]error{
+	"nome": ErrNomeRepetido,
+}
+
+// no repositório, depois de gravar:
+if err != nil {
+	return fmt.Errorf("criar produto: %w", banco.TraduzirErro(err, errosPorColuna))
 }
 ```
+
+O Postgres informa o nome do `UNIQUE` violado, e `TraduzirErro` tira dele a coluna. Isso depende do nome que o Postgres dá sozinho a um `UNIQUE` de uma coluna (`<tabela>_<coluna>_key`), então **não dê nome próprio ao `UNIQUE`** na migração.
 
 Não consulte antes para saber se o nome existe: outra requisição pode gravá-lo entre a consulta e o `INSERT`. Os demais erros seguem com contexto até o handler, que responde "erro interno".
 
@@ -345,7 +388,7 @@ Cada teste cria os próprios dados, com ID novo, e não depende do que já está
 
 ## Revisão rápida
 
-- [ ] Todo valor vai por `$1`, `$2`?
+- [ ] Todo valor vai por `$1`, `$2` ou `@nome`, nunca montado no texto?
 - [ ] As colunas estão listadas, sem `SELECT *`?
 - [ ] A listagem tem `ORDER BY` e `LIMIT`?
 - [ ] `UPDATE` e `DELETE` conferem `RowsAffected()`?

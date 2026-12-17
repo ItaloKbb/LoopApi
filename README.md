@@ -2,7 +2,7 @@
 
 API em Go com PostgreSQL, feita para aprender: o código é simples e pode ser lido de cima a baixo.
 
-O projeto está no começo. Por enquanto, ele conecta ao banco e inicia o servidor, ainda sem rotas.
+O projeto está no começo. Por enquanto, ele tem o cadastro de usuários: criar, listar, buscar, alterar e remover.
 
 ## O que você precisa
 
@@ -55,7 +55,16 @@ Abra o `.env` e troque `usuario:senha` pelos dados do passo 1. A linha fica assi
 DATABASE_URL='postgres://loopapi:loopapi@localhost:5432/loopapi?sslmode=disable'
 ```
 
-O `.env` guarda a senha, por isso não vai para o Git.
+Depois, gere as duas chaves que protegem o CPF/CNPJ e cole cada resultado no lugar de `cole aqui`:
+
+```bash
+openssl rand -base64 32   # para CHAVE_CRIPTOGRAFIA
+openssl rand -base64 32   # para CHAVE_HMAC
+```
+
+Guarde uma cópia das chaves em lugar seguro: sem elas, os documentos gravados não podem mais ser lidos.
+
+O `.env` guarda a senha e as chaves, por isso não vai para o Git.
 
 ### 3. Aplique as migrações
 
@@ -97,10 +106,10 @@ INFO iniciar servidor endereco=:8080
 Em outro terminal:
 
 ```bash
-curl http://localhost:8080/
+curl http://localhost:8080/v1/usuarios
 ```
 
-A resposta é `404 page not found`. É o esperado: o servidor está funcionando, mas ainda não tem rotas.
+Com o banco vazio, a resposta é `{"itens":[],"pagina":1,"limite":20,"total":0}`.
 
 Para parar o servidor, pressione `Ctrl+C`.
 
@@ -109,6 +118,7 @@ Para parar o servidor, pressione `Ctrl+C`.
 | Mensagem | O que fazer |
 |---|---|
 | `variável DATABASE_URL não definida` | carregue o `.env` (passo 4) no mesmo terminal do `go run .` |
+| `CHAVE_CRIPTOGRAFIA está vazia ou não foi definida` | gere as chaves (passo 2) e carregue o `.env` de novo |
 | `connection refused` | o PostgreSQL está desligado ou em outra porta |
 | `password authentication failed` | confira usuário e senha no `.env` |
 | `database "loopapi" does not exist` | crie o banco (passo 1) |
