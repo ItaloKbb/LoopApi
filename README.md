@@ -57,7 +57,27 @@ DATABASE_URL='postgres://loopapi:loopapi@localhost:5432/loopapi?sslmode=disable'
 
 O `.env` guarda a senha, por isso não vai para o Git.
 
-### 3. Inicie o servidor
+### 3. Aplique as migrações
+
+As migrações, na pasta `migracoes/`, criam as tabelas no banco. Usamos o [goose](https://pkg.go.dev/github.com/pressly/goose/v3), que o `go run` baixa sozinho:
+
+```bash
+set -a; source .env; set +a
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 up
+```
+
+Deu certo se aparecer `successfully migrated database`. Rode o `up` de novo sempre que surgir uma migração nova; as já aplicadas são puladas.
+
+Outros comandos úteis:
+
+```bash
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 status   # mostra o que já foi aplicado
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 down     # desfaz a última (apaga dados; só na sua máquina)
+```
+
+Se o banco estiver no Neon, o `GOOSE_DBSTRING` do `.env` precisa usar o endereço **sem `-pooler`** no servidor. O pooler não aceita os comandos que o goose usa.
+
+### 4. Inicie o servidor
 
 ```bash
 set -a; source .env; set +a
@@ -72,7 +92,7 @@ Deu certo se aparecer:
 INFO iniciar servidor endereco=:8080
 ```
 
-### 4. Confira
+### 5. Confira
 
 Em outro terminal:
 
@@ -88,10 +108,11 @@ Para parar o servidor, pressione `Ctrl+C`.
 
 | Mensagem | O que fazer |
 |---|---|
-| `variável DATABASE_URL não definida` | carregue o `.env` (passo 3) no mesmo terminal do `go run .` |
+| `variável DATABASE_URL não definida` | carregue o `.env` (passo 4) no mesmo terminal do `go run .` |
 | `connection refused` | o PostgreSQL está desligado ou em outra porta |
 | `password authentication failed` | confira usuário e senha no `.env` |
 | `database "loopapi" does not exist` | crie o banco (passo 1) |
+| `prepared statement name is already in use` | o goose está usando o pooler do Neon; veja o passo 3 |
 | `address already in use` | outro programa usa a porta 8080; encerre-o |
 
 ## Para contribuir
